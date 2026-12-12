@@ -2,14 +2,21 @@
 {
   "name": "minecraft-afk-bot",
   "version": "1.0.0",
-  "description": "Minecraft bot",
+  "description": "Minecraft Bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
-    "mineflayer": "^4.37.1"
+    "express": "^4.21.2",
+    "mineflayer": "^4.37.1",
+    "mineflayer-pathfinder": "^2.4.5",
+    "minecraft-data": "^3.110.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
+
 
   
