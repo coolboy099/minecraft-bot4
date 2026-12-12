@@ -33,7 +33,7 @@ app.listen(PORT, "0.0.0.0", () => {
 
 const SERVER = {
   host: "dtyagi2705-V06G.aternos.me",
-  port: 19152
+  port: 26524
 };
 
 // =====================================================
