@@ -8,11 +8,17 @@
   },
   "dependencies": {
     "express": "^4.21.2",
-    "mineflayer": "^4.39.1",
+    "mineflayer": "npm:@wp2508/mineflayer@4.42.10",
     "mineflayer-pathfinder": "^2.4.5",
-    "minecraft-data": "^3.120.0"
+    "minecraft-data": "npm:@wp2508/minecraft-data@3.111.8"
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "minecraft-protocol": "npm:@wp2508/minecraft-protocol@1.69.9",
+    "protodef": "npm:@wp2508/protodef@1.19.3",
+    "prismarine-chunk": "npm:@wp2508/prismarine-chunk@1.41.6",
+    "prismarine-physics": "npm:@wp2508/prismarine-physics@1.12.4"
   }
 }
