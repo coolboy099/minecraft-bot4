@@ -41,7 +41,7 @@ const SERVER = {
 // =====================================================
 
 const BOT_NAMES = [
-  "betag1",
+  "bet1",
   "betag2",
   "betag3",
   "betag4",
