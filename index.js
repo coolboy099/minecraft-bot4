@@ -32,9 +32,14 @@ app.listen(PORT, "0.0.0.0", () => {
 // =====================================================
 
 const SERVER = {
-  host: "dtdc.aternos.me",
-  port: 50009
+  // Aternos DynIP can change whenever the server starts. Override these in Render.
+  host: process.env.MC_SERVER_HOST || "dtdc.aternos.me",
+  port: Number(process.env.MC_SERVER_PORT || 50009)
 };
+
+if (!Number.isInteger(SERVER.port) || SERVER.port < 1 || SERVER.port > 65535) {
+  throw new Error("MC_SERVER_PORT must be a valid TCP port (1-65535).");
+}
 
 // =====================================================
 // BOT NAMES
