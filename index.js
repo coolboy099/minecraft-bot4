@@ -1,30 +1,41 @@
-const express = require("express");
-const mineflayer = require("mineflayer");
-const { pathfinder, Movements } = require("mineflayer-pathfinder");
-const minecraftData = require("minecraft-data");
+const express = require('express');
+const mineflayer = require('mineflayer');
+const { pathfinder, Movements } = require('mineflayer-pathfinder');
+const minecraftData = require('minecraft-data');
 
 // =====================================================
-// RENDER WEB SERVER
+// BETA 4.2 - RENDER HEALTH SERVER
 // =====================================================
 
 const app = express();
 const PORT = process.env.PORT || 10000;
 
-app.get("/", (req, res) => {
-  res.send("Minecraft bot is running!");
+let bot = null;
+let currentBot = 0;
+let connected = false;
+let lastError = null;
+let reconnectAttempt = 0;
+let intentionalDisconnect = false;
+
+app.get('/', (req, res) => {
+  res.send('Beta 4.2 Minecraft bot is running.');
 });
 
-app.get("/health", (req, res) => {
+app.get('/health', (req, res) => {
   res.status(200).json({
-    status: "online",
-    bot: bot && bot.entity ? "connected" : "disconnected",
+    project: 'Beta 4.2',
+    status: connected ? 'connected' : 'running',
+    bot: bot && bot.entity ? 'connected' : 'disconnected',
     currentBot: BOT_NAMES[currentBot],
+    server: SERVER.host + ':' + SERVER.port,
+    minecraftVersion: bot ? bot.version : null,
+    lastError,
     uptime: Math.floor(process.uptime())
   });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Web server running on port ${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log('Beta 4.2 web server listening on port ' + PORT);
 });
 
 // =====================================================
@@ -32,58 +43,57 @@ app.listen(PORT, "0.0.0.0", () => {
 // =====================================================
 
 const SERVER = {
-  host: "dtdc.aternos.me",
+  host: 'dtdc.aternos.me',
   port: 50009
 };
 
 // =====================================================
-// BOT NAMES
+// UNIQUE BOT NAMES
+// Kept separate from Beta 4 to avoid username collisions.
 // =====================================================
 
 const BOT_NAMES = [
-  "bet1",
-  "betag2",
-  "betag3",
-  "betag4",
-  "betag5"
+  'beta42',
+  'beta42g2',
+  'beta42g3',
+  'beta42g4',
+  'beta42g5'
 ];
 
 // =====================================================
-// TIMINGS
+// TIMINGS - same features as Beta 4
 // =====================================================
 
 const RECONNECT_DELAY = 60 * 1000;
+const MAX_RECONNECT_DELAY = 5 * 60 * 1000;
 const BOT_ROTATION = 5 * 60 * 60 * 1000;
 const CHAT_INTERVAL = 2 * 60 * 1000;
 const BREAK_INTERVAL = 5 * 60 * 1000;
+const SPAWN_STABILIZE_DELAY = 2500;
 
 // =====================================================
-// VARIABLES
+// TIMERS / STATE
 // =====================================================
-
-let bot = null;
-let currentBot = 0;
 
 let movementTimer = null;
 let movementTimeout = null;
-
 let chatTimer = null;
 let breakTimer = null;
-
 let rotationTimer = null;
 let reconnectTimer = null;
+let spawnStartupTimer = null;
 
 // =====================================================
-// CHAT MESSAGES
+// CHAT MESSAGES - same behaviour as Beta 4
 // =====================================================
 
 const messages = [
-  "Hello I am bot",
-  "Made by divyansh daddy",
-  "Arey u doing fun?",
-  "I am just chilling here",
-  "Minecraft life OP hai",
-  "Kya scene hai bro?"
+  'Hello I am bot',
+  'Made by divyansh daddy',
+  'Arey u doing fun?',
+  'I am just chilling here',
+  'Minecraft life OP hai',
+  'Kya scene hai bro?'
 ];
 
 // =====================================================
@@ -91,621 +101,378 @@ const messages = [
 // =====================================================
 
 function startBot() {
-
   clearReconnect();
+  intentionalDisconnect = false;
+  connected = false;
+  lastError = null;
 
   const username = BOT_NAMES[currentBot];
 
-  console.log("");
-  console.log("================================");
-  console.log(`Starting: ${username}`);
-  console.log(`Server: ${SERVER.host}:${SERVER.port}`);
-  console.log("================================");
+  console.log('');
+  console.log('================================');
+  console.log('Beta 4.2 starting: ' + username);
+  console.log('Server: ' + SERVER.host + ':' + SERVER.port);
+  console.log('================================');
 
-  bot = mineflayer.createBot({
-
-    host: SERVER.host,
-    port: SERVER.port,
-
-    username: username,
-
-    // IMPORTANT:
-    // Use this ONLY if your Paper server is offline-mode.
-    auth: "offline",
-
-    // Let Mineflayer detect server version.
-    version: false
-  });
+  try {
+    bot = mineflayer.createBot({
+      host: SERVER.host,
+      port: SERVER.port,
+      username,
+      // This is for offline-mode Java servers only, matching Beta 4.
+      auth: 'offline',
+      // Let Mineflayer detect the server version automatically.
+      version: false
+    });
+  } catch (error) {
+    lastError = error.message;
+    console.log('Could not create bot connection: ' + error.message);
+    scheduleReconnect();
+    return;
+  }
 
   bot.loadPlugin(pathfinder);
 
-  // ===================================================
-  // SPAWN
-  // ===================================================
+  bot.once('spawn', () => {
+    connected = true;
+    reconnectAttempt = 0;
+    lastError = null;
 
-  bot.once("spawn", () => {
-
-    console.log(`${username} joined successfully!`);
+    console.log(username + ' joined successfully!');
+    console.log('Detected Minecraft version: ' + bot.version);
 
     try {
-
       const mcData = minecraftData(bot.version);
-
-      const movements =
-        new Movements(bot, mcData);
-
+      const movements = new Movements(bot, mcData);
       bot.pathfinder.setMovements(movements);
-
+      console.log('Pathfinder movement data ready.');
     } catch (error) {
-
-      console.log(
-        "Movement setup error:",
-        error.message
-      );
-
+      console.log('Pathfinder setup warning: ' + error.message);
     }
 
-    startRandomMovement();
-    startChat();
-    startBlockBreaking();
+    // Give the player/entity and world a moment to stabilize before actions.
+    spawnStartupTimer = setTimeout(() => {
+      if (!bot || !bot.entity || !connected) return;
 
-    // Rotate after 5 hours.
-    rotationTimer = setTimeout(() => {
+      startRandomMovement();
+      startChat();
+      startBlockBreaking();
 
-      rotateBot();
-
-    }, BOT_ROTATION);
-
+      rotationTimer = setTimeout(() => {
+        rotateBot();
+      }, BOT_ROTATION);
+    }, SPAWN_STABILIZE_DELAY);
   });
 
-  // ===================================================
-  // DEATH
-  // ===================================================
+  bot.on('death', () => {
+    console.log(username + ' died.');
 
-  bot.on("death", () => {
-
-    console.log(`${username} died.`);
-
-    // Try respawn after a short delay.
     setTimeout(() => {
-
-      if (!bot) return;
+      if (!bot || !connected) return;
 
       try {
-
         bot.respawn();
-
-        console.log(
-          `${username} respawn requested.`
-        );
-
+        console.log(username + ' respawn requested.');
       } catch (error) {
-
-        console.log(
-          "Respawn error:",
-          error.message
-        );
-
+        console.log('Respawn error: ' + error.message);
       }
-
     }, 1500);
-
   });
 
-  // ===================================================
-  // KICK
-  // ===================================================
+  bot.on('kicked', reason => {
+    connected = false;
+    lastError = 'Kicked: ' + safeReason(reason);
+    console.log('BOT KICKED: ' + safeReason(reason));
+    cleanup();
+    scheduleReconnect();
+  });
 
-  bot.on("kicked", reason => {
-
-    console.log("BOT KICKED:");
-    console.log(reason);
-
+  bot.on('end', reason => {
+    connected = false;
+    console.log('Connection ended: ' + String(reason || 'unknown'));
     cleanup();
 
-    scheduleReconnect();
-
+    if (!intentionalDisconnect) {
+      scheduleReconnect();
+    }
   });
 
-  // ===================================================
-  // END / DISCONNECT
-  // ===================================================
+  bot.on('error', error => {
+    lastError = error.message;
+    console.log('Minecraft error: ' + error.message);
 
-  bot.on("end", reason => {
-
-    console.log(
-      "Connection ended:",
-      reason
-    );
-
-    cleanup();
-
-    scheduleReconnect();
-
+    // Auto-version detection can fail while the Aternos server is offline.
+    // Retry with backoff instead of repeatedly hammering the server.
+    if (!connected && !intentionalDisconnect) {
+      scheduleReconnect();
+    }
   });
-
-  // ===================================================
-  // ERROR
-  // ===================================================
-
-  bot.on("error", error => {
-
-    console.log(
-      "Minecraft error:",
-      error.message
-    );
-
-  });
-
 }
-
 
 // =====================================================
 // RANDOM MOVEMENT
+// Same random-walk feature, with shorter and gentler inputs
+// to reduce invalid_player_movement kicks on laggy servers.
 // =====================================================
 
 function startRandomMovement() {
-
   stopMovement();
 
   function randomMove() {
+    if (!bot || !bot.entity || !connected) return;
 
-    if (!bot || !bot.entity) {
-      return;
-    }
-
-    bot.clearControlStates();
-
-    const directions = [
-      "forward",
-      "back",
-      "left",
-      "right"
-    ];
-
-    const direction =
-      directions[random(
-        0,
-        directions.length - 1
-      )];
-
-    const duration =
-      random(1000, 6000);
-
-    console.log(
-      `Moving ${direction} for ${duration}ms`
-    );
-
-    bot.setControlState(
-      direction,
-      true
-    );
-
-    // Random jump
-    if (Math.random() < 0.35) {
-
-      setTimeout(() => {
-
-        if (!bot || !bot.entity) {
-          return;
-        }
-
-        bot.setControlState(
-          "jump",
-          true
-        );
-
-        setTimeout(() => {
-
-          if (!bot || !bot.entity) {
-            return;
-          }
-
-          bot.setControlState(
-            "jump",
-            false
-          );
-
-        }, 300);
-
-      }, random(300, 2000));
-
-    }
-
-    // Random sneak
-    if (Math.random() < 0.25) {
-
-      bot.setControlState(
-        "sneak",
-        true
-      );
-
-      setTimeout(() => {
-
-        if (!bot || !bot.entity) {
-          return;
-        }
-
-        bot.setControlState(
-          "sneak",
-          false
-        );
-
-      }, random(1000, 4000));
-
-    }
-
-    movementTimeout = setTimeout(() => {
-
-      if (!bot || !bot.entity) {
-        return;
-      }
-
+    try {
       bot.clearControlStates();
 
-      movementTimer = setTimeout(() => {
+      const directions = ['forward', 'back', 'left', 'right'];
+      const direction = directions[random(0, directions.length - 1)];
+      const duration = random(700, 1600);
 
-        randomMove();
+      console.log('Moving ' + direction + ' for ' + duration + 'ms');
+      bot.setControlState(direction, true);
 
-      }, random(500, 3000));
+      // Keep occasional jumps, only while grounded.
+      if (Math.random() < 0.10 && bot.entity.onGround) {
+        setTimeout(() => {
+          if (!bot || !bot.entity || !connected || !bot.entity.onGround) return;
+          bot.setControlState('jump', true);
+          setTimeout(() => {
+            if (bot && bot.entity && connected) {
+              bot.setControlState('jump', false);
+            }
+          }, 150);
+        }, random(250, 600));
+      }
 
-    }, duration);
+      // Keep occasional sneak behaviour, with a short duration.
+      if (Math.random() < 0.15) {
+        bot.setControlState('sneak', true);
+        setTimeout(() => {
+          if (bot && bot.entity && connected) {
+            bot.setControlState('sneak', false);
+          }
+        }, random(500, 1000));
+      }
 
+      movementTimeout = setTimeout(() => {
+        if (!bot || !bot.entity || !connected) return;
+
+        bot.clearControlStates();
+        movementTimer = setTimeout(randomMove, random(2000, 4000));
+      }, duration);
+    } catch (error) {
+      console.log('Movement error: ' + error.message);
+      movementTimer = setTimeout(randomMove, 3000);
+    }
   }
 
   randomMove();
 }
-
 
 // =====================================================
 // CHAT
 // =====================================================
 
 function startChat() {
-
   stopChat();
-
   let lastMessage = -1;
 
   chatTimer = setInterval(() => {
-
-    if (!bot || !bot.entity) {
-      return;
-    }
+    if (!bot || !bot.entity || !connected) return;
 
     let index;
-
     do {
-
-      index = random(
-        0,
-        messages.length - 1
-      );
-
-    } while (
-      index === lastMessage &&
-      messages.length > 1
-    );
+      index = random(0, messages.length - 1);
+    } while (index === lastMessage && messages.length > 1);
 
     lastMessage = index;
+    const message = messages[index];
 
-    const message =
-      messages[index];
-
-    console.log(
-      `CHAT: ${message}`
-    );
+    console.log('CHAT: ' + message);
 
     try {
-
       bot.chat(message);
-
     } catch (error) {
-
-      console.log(
-        "Chat error:",
-        error.message
-      );
-
+      console.log('Chat error: ' + error.message);
     }
-
   }, CHAT_INTERVAL);
-
 }
-
 
 // =====================================================
 // BREAK BLOCK EVERY 5 MINUTES
+// Retained from Beta 4. This changes blocks in the world.
 // =====================================================
 
 function startBlockBreaking() {
-
   stopBreaking();
 
   breakTimer = setInterval(async () => {
-
-    if (!bot || !bot.entity) {
-      return;
-    }
+    if (!bot || !bot.entity || !connected) return;
 
     try {
-
       const block = bot.findBlock({
-
         matching: block => {
-
-          if (!block) {
-            return false;
-          }
-
+          if (!block) return false;
           return (
-            block.name !== "air" &&
-            block.name !== "bedrock" &&
-            block.name !== "water" &&
-            block.name !== "lava" &&
+            block.name !== 'air' &&
+            block.name !== 'bedrock' &&
+            block.name !== 'water' &&
+            block.name !== 'lava' &&
             block.diggable
           );
-
         },
-
         maxDistance: 4
-
       });
 
       if (!block) {
-
-        console.log(
-          "No suitable block nearby."
-        );
-
+        console.log('No suitable block nearby.');
         return;
-
       }
 
-      console.log(
-        `Breaking: ${block.name}`
-      );
+      console.log('Breaking: ' + block.name);
 
-      await bot.lookAt(
-        block.position.offset(
-          0.5,
-          0.5,
-          0.5
-        )
-      );
+      await bot.lookAt(block.position.offset(0.5, 0.5, 0.5));
 
-      if (bot.canDigBlock(block)) {
-
+      if (bot && bot.entity && connected && bot.canDigBlock(block)) {
         await bot.dig(block);
-
-        console.log(
-          "Block broken!"
-        );
-
+        console.log('Block broken!');
       }
-
     } catch (error) {
-
-      console.log(
-        "Block break error:",
-        error.message
-      );
-
+      console.log('Block break error: ' + error.message);
     }
-
   }, BREAK_INTERVAL);
-
 }
 
-
 // =====================================================
-// 5-HOUR ROTATION
+// 5-HOUR BOT ROTATION
 // =====================================================
 
 function rotateBot() {
-
-  console.log(
-    "5 hours completed."
-  );
-
+  console.log('5 hours completed. Rotating bot.');
+  intentionalDisconnect = true;
   cleanup();
 
-  if (bot) {
-
-    try {
-
-      bot.clearControlStates();
-
-      bot.quit(
-        "Scheduled rotation"
-      );
-
-    } catch {}
-
-  }
-
+  const oldBot = bot;
   bot = null;
+  connected = false;
 
-  currentBot++;
-
-  if (
-    currentBot >= BOT_NAMES.length
-  ) {
-
-    currentBot = 0;
-
+  if (oldBot) {
+    try {
+      oldBot.clearControlStates();
+      oldBot.quit('Scheduled Beta 4.2 rotation');
+    } catch (error) {
+      console.log('Rotation disconnect warning: ' + error.message);
+    }
   }
 
-  console.log(
-    `Next bot: ${BOT_NAMES[currentBot]}`
-  );
+  currentBot = (currentBot + 1) % BOT_NAMES.length;
+  console.log('Next bot: ' + BOT_NAMES[currentBot]);
 
   setTimeout(() => {
-
+    intentionalDisconnect = false;
     startBot();
-
   }, RECONNECT_DELAY);
-
 }
 
-
 // =====================================================
-// RECONNECT
+// RECONNECT WITH BACKOFF
+// Starts at 1 minute and increases up to 5 minutes if
+// the Aternos server is offline or cannot be reached.
 // =====================================================
 
 function scheduleReconnect() {
+  if (intentionalDisconnect || reconnectTimer) return;
 
-  if (reconnectTimer) {
-    return;
-  }
-
-  console.log(
-    "Reconnecting in 1 minute..."
+  const delay = Math.min(
+    RECONNECT_DELAY * Math.pow(2, reconnectAttempt),
+    MAX_RECONNECT_DELAY
   );
 
+  reconnectAttempt += 1;
+
+  console.log('Reconnecting in ' + Math.round(delay / 1000) + ' seconds...');
+
   reconnectTimer = setTimeout(() => {
-
     reconnectTimer = null;
-
     startBot();
-
-  }, RECONNECT_DELAY);
-
+  }, delay);
 }
-
 
 // =====================================================
 // CLEANUP
 // =====================================================
 
 function cleanup() {
-
   stopMovement();
   stopChat();
   stopBreaking();
 
-  if (rotationTimer) {
-
-    clearTimeout(
-      rotationTimer
-    );
-
-    rotationTimer = null;
-
+  if (spawnStartupTimer) {
+    clearTimeout(spawnStartupTimer);
+    spawnStartupTimer = null;
   }
 
+  if (rotationTimer) {
+    clearTimeout(rotationTimer);
+    rotationTimer = null;
+  }
 }
 
-
-// =====================================================
-// STOP MOVEMENT
-// =====================================================
-
 function stopMovement() {
-
   if (movementTimeout) {
-
-    clearTimeout(
-      movementTimeout
-    );
-
+    clearTimeout(movementTimeout);
     movementTimeout = null;
-
   }
 
   if (movementTimer) {
-
-    clearTimeout(
-      movementTimer
-    );
-
+    clearTimeout(movementTimer);
     movementTimer = null;
-
   }
 
   if (bot) {
-
     try {
-
       bot.clearControlStates();
-
     } catch {}
-
   }
-
 }
-
-
-// =====================================================
-// STOP CHAT
-// =====================================================
 
 function stopChat() {
-
   if (chatTimer) {
-
-    clearInterval(
-      chatTimer
-    );
-
+    clearInterval(chatTimer);
     chatTimer = null;
-
   }
-
 }
-
-
-// =====================================================
-// STOP BREAKING
-// =====================================================
 
 function stopBreaking() {
-
   if (breakTimer) {
-
-    clearInterval(
-      breakTimer
-    );
-
+    clearInterval(breakTimer);
     breakTimer = null;
-
   }
-
 }
-
-
-// =====================================================
-// CLEAR RECONNECT
-// =====================================================
 
 function clearReconnect() {
-
   if (reconnectTimer) {
-
-    clearTimeout(
-      reconnectTimer
-    );
-
+    clearTimeout(reconnectTimer);
     reconnectTimer = null;
-
   }
-
 }
 
-
 // =====================================================
-// RANDOM NUMBER
+// HELPERS
 // =====================================================
 
 function random(min, max) {
-
-  return Math.floor(
-    Math.random() *
-      (max - min + 1)
-  ) + min;
-
+  return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
+function safeReason(reason) {
+  if (typeof reason === 'string') return reason;
+  try {
+    return JSON.stringify(reason);
+  } catch {
+    return String(reason);
+  }
+}
 
 // =====================================================
 // START
