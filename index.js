@@ -57,6 +57,10 @@ const BOT_ROTATION = 5 * 60 * 60 * 1000;
 const CHAT_INTERVAL = 2 * 60 * 1000;
 const BREAK_INTERVAL = 5 * 60 * 1000;
 
+// Temporary diagnostics: keep the bot idle while connection stability is tested.
+const ENABLE_RANDOM_MOVEMENT = false;
+const ENABLE_BLOCK_BREAKING = false;
+
 // =====================================================
 // VARIABLES
 // =====================================================
@@ -145,9 +149,19 @@ function startBot() {
 
     }
 
-    startRandomMovement();
+    if (ENABLE_RANDOM_MOVEMENT) {
+      startRandomMovement();
+    } else {
+      console.log("Random movement disabled for connection stability test.");
+    }
+
     startChat();
-    startBlockBreaking();
+
+    if (ENABLE_BLOCK_BREAKING) {
+      startBlockBreaking();
+    } else {
+      console.log("Block breaking disabled for connection stability test.");
+    }
 
     // Rotate after 5 hours.
     rotationTimer = setTimeout(() => {
