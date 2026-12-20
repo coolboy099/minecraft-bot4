@@ -254,102 +254,110 @@ function startRandomMovement() {
       return;
     }
 
-    bot.clearControlStates();
+    try {
 
-    const directions = [
-      "forward",
-      "back",
-      "left",
-      "right"
-    ];
+      // Reset inputs before each short movement.
+      bot.clearControlStates();
 
-    const direction =
-      directions[random(
-        0,
-        directions.length - 1
-      )];
+      const directions = [
+        "forward",
+        "back",
+        "left",
+        "right"
+      ];
 
-    const duration =
-      random(1000, 6000);
+      const direction =
+        directions[random(
+          0,
+          directions.length - 1
+        )];
 
-    console.log(
-      `Moving ${direction} for ${duration}ms`
-    );
+      // Short movement bursts reduce invalid movement kicks.
+      const duration = random(700, 1600);
 
-    bot.setControlState(
-      direction,
-      true
-    );
-
-    // Random jump
-    if (Math.random() < 0.35) {
-
-      setTimeout(() => {
-
-        if (!bot || !bot.entity) {
-          return;
-        }
-
-        bot.setControlState(
-          "jump",
-          true
-        );
-
-        setTimeout(() => {
-
-          if (!bot || !bot.entity) {
-            return;
-          }
-
-          bot.setControlState(
-            "jump",
-            false
-          );
-
-        }, 300);
-
-      }, random(300, 2000));
-
-    }
-
-    // Random sneak
-    if (Math.random() < 0.25) {
+      console.log(
+        `Moving ${direction} for ${duration}ms`
+      );
 
       bot.setControlState(
-        "sneak",
+        direction,
         true
       );
 
-      setTimeout(() => {
+      // Jump occasionally, and only when safely on the ground.
+      if (
+        Math.random() < 0.10 &&
+        bot.entity.onGround
+      ) {
+
+        setTimeout(() => {
+
+          if (
+            !bot ||
+            !bot.entity ||
+            !bot.entity.onGround
+          ) {
+            return;
+          }
+
+          bot.setControlState("jump", true);
+
+          setTimeout(() => {
+
+            if (bot && bot.entity) {
+              bot.setControlState("jump", false);
+            }
+
+          }, 150);
+
+        }, random(250, 600));
+
+      }
+
+      // Keep occasional short sneak behaviour.
+      if (Math.random() < 0.15) {
+
+        bot.setControlState("sneak", true);
+
+        setTimeout(() => {
+
+          if (bot && bot.entity) {
+            bot.setControlState("sneak", false);
+          }
+
+        }, random(500, 1000));
+
+      }
+
+      movementTimeout = setTimeout(() => {
 
         if (!bot || !bot.entity) {
           return;
         }
 
-        bot.setControlState(
-          "sneak",
-          false
+        bot.clearControlStates();
+
+        // Pause between movements so server physics can settle.
+        movementTimer = setTimeout(
+          randomMove,
+          random(2000, 4000)
         );
 
-      }, random(1000, 4000));
+      }, duration);
+
+    } catch (error) {
+
+      console.log(
+        "Movement error:",
+        error.message
+      );
+
+      movementTimer = setTimeout(
+        randomMove,
+        3000
+      );
 
     }
-
-    movementTimeout = setTimeout(() => {
-
-      if (!bot || !bot.entity) {
-        return;
-      }
-
-      bot.clearControlStates();
-
-      movementTimer = setTimeout(() => {
-
-        randomMove();
-
-      }, random(500, 3000));
-
-    }, duration);
 
   }
 
