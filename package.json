@@ -1,23 +1,18 @@
-
 {
-  "name": "minecraft-afk-bot",
-  "version": "1.0.0",
-  "description": "Minecraft Bot",
+  "name": "beta-4-2",
+  "version": "4.2.0",
+  "description": "Beta 4.2 Minecraft bot for Aternos",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
     "express": "^4.21.2",
-    "mineflayer": "^4.39.0",
+    "mineflayer": "^4.39.1",
     "mineflayer-pathfinder": "^2.4.5",
-    "minecraft-data": "^3.119.0"
+    "minecraft-data": "^3.120.0"
   },
   "engines": {
     "node": ">=22"
   }
 }
-
-
-
-  
